@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Sadece çift kodunu bilenler kendi listesine erişir.
+    // /couples koleksiyonunun kendisi listelenemez.
+    match /couples/{code}/{document=**} {
+      allow read, write: if code.size() >= 8;
+    }
+  }
+}
