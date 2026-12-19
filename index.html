@@ -56,6 +56,7 @@ textarea{resize:vertical;min-height:64px}
 .ov .card{width:100%;max-width:380px;margin:0;max-height:88vh;overflow:auto}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}.grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--rose2)}
 .grid.big{grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}.fig{margin:0}.fig figcaption{font-size:12px;color:var(--muted);margin-top:4px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--rose);color:#fff;padding:12px 16px;border-radius:14px;z-index:30;max-width:90vw;box-shadow:var(--shadow);font-size:14px}
 </style>
 </head>
 <body>
@@ -64,7 +65,7 @@ textarea{resize:vertical;min-height:64px}
   <div><h1>Bizim Listemiz</h1><p class="sub">Birlikte yapacağımız her şey</p><div class="days" id="days"></div></div>
   <div class="row" style="flex-wrap:nowrap;gap:6px"><button class="who" id="theme" type="button" title="Tema">🌓</button><button class="who" id="who" type="button"></button></div>
  </div>
- <div id="a2hs"></div>
+ <div id="a2hs"></div><div id="notif"></div>
  <div class="card"><div class="prog" id="prog"></div><div id="pick"></div>
   <div class="row" style="margin-top:12px"><button class="btn" id="rand" type="button">🎲 Bugün ne yapalım?</button></div></div>
  <div class="card" id="wish"></div>
@@ -79,7 +80,7 @@ textarea{resize:vertical;min-height:64px}
  <div class="card"><div class="lbl" style="margin-top:0">Fikir lazım mı?</div><div class="row" id="ideas"></div>
   <div class="row" style="margin-top:10px"><button class="chip" id="shuf" type="button">🔀 Başka fikirler</button></div></div>
  <div class="tabs" id="tabs"></div><div class="tabs" id="cats" style="margin-top:6px"></div>
- <div id="status" class="note"></div><div id="list"></div>
+ <div id="net" class="note" hidden></div><div id="status" class="note"></div><div id="list"></div>
 </div>
 <div id="ov" class="ov" hidden><div class="card"><b style="font:italic 600 22px 'Playfair Display',Georgia,serif;color:var(--rose)">Bizim köşemiz</b>
  <p class="sub">Aynı kodu giren iki kişi aynı listeyi görür. Kodu sadece ikiniz bilin.</p>
@@ -220,7 +221,7 @@ function renderList(){
 function addItem(o){
  if(!db){openOv();return}
  if(!me){openOv();return}
- addDoc(collection(db,...P("items")),{title:o.title,cat:o.cat||"diger",note:o.note||"",due:o.due||"",heart:!!o.heart,by:me,done:false,createdAt:Date.now()}).catch(e=>status(errMsg(e)));
+ addDoc(collection(db,...P("items")),{title:o.title,cat:o.cat||"diger",note:o.note||"",due:o.due||"",heart:!!o.heart,by:me,done:false,createdAt:Date.now()}).then(()=>notify(me+" yeni bir hayal ekledi: "+o.title)).catch(e=>status(errMsg(e)));
 }
 function renderAll(){renderHead();renderProg();renderIdeas();renderWish();renderList()}
 /* kurulum penceresi */
@@ -233,7 +234,7 @@ function saveOv(name){
  if(!OKCODE.test(c)){$("#cd").focus();alert("Kod en az 8 karakter olmalı ve sadece harf, rakam, - ve _ içermeli.");return}
  if(!name){$("#nm").focus();return}
  me=name;ls.set("who",name);ls.set("code",c);
- if(c!==code){location.hash=c;location.reload()}else{$("#ov").hidden=true;renderHead();renderWish();regName()}
+ if(c!==code){location.hash=c;location.reload()}else{$("#ov").hidden=true;renderHead();renderWish();regName();renderNotif()}
 }
 $("#nmok").onclick=()=>saveOv($("#nm").value);$("#nmE").onclick=()=>saveOv("Erva");$("#nmX").onclick=()=>{$("#ov").hidden=true};
 $("#cdNew").onclick=()=>{const a="abcdefghjkmnpqrstuvwxyz23456789",r=crypto.getRandomValues(new Uint8Array(12));$("#cd").value=[...r].map(x=>a[x%a.length]).join("")};
@@ -264,6 +265,29 @@ function setManifest(){
  try{const u=new URL(".",location.href).href,m={name:"Bizim Listemiz",short_name:"Listemiz",start_url:location.href,scope:u,display:"standalone",background_color:"#fbf4f1",theme_color:"#c2476b",icons:[{src:u+"icon-192.png",sizes:"192x192",type:"image/png"},{src:u+"icon-512.png",sizes:"512x512",type:"image/png"}]};
  const l=document.createElement("link");l.rel="manifest";l.href=URL.createObjectURL(new Blob([JSON.stringify(m)],{type:"application/manifest+json"}));document.head.append(l)}catch(e){}
 }
+function net(){const n=$("#net");n.hidden=navigator.onLine;if(!navigator.onLine)n.textContent="📡 İnternet yok. Yaptıkların cihazda bekliyor, bağlanınca otomatik gönderilecek."}
+addEventListener("online",net);addEventListener("offline",net);net();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+let first=true,_b,nOpen=false;
+const slug=n=>(n||"").toLowerCase().replace(/ı/g,"i").replace(/ğ/g,"g").replace(/ü/g,"u").replace(/ş/g,"s").replace(/ö/g,"o").replace(/ç/g,"c").replace(/[^a-z0-9]/g,"")||"x";
+const base=async()=>_b||(_b=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("listemiz|"+code)))].slice(0,8).map(x=>x.toString(16).padStart(2,"0")).join(""));
+function toast(t){const d=el("div","toast","💗 "+t);document.body.append(d);setTimeout(()=>d.remove(),6000)}
+async function notify(text){try{const b=await base();(meta.names||[]).filter(n=>n!==me).forEach(n=>fetch("https://ntfy.sh/",{method:"POST",body:JSON.stringify({topic:"listemiz-"+b+"-"+slug(n),title:"Bizim Listemiz",message:text,tags:["heart"]})}).catch(()=>{}))}catch(e){}}
+async function renderNotif(){
+ const b=$("#notif");b.textContent="";b.className="";
+ if(!me||!code||ls.get("ntfyOk"))return;
+ b.className="card";
+ const topic="listemiz-"+await base()+"-"+slug(me);
+ const bt=el("button","chip",nOpen?"🔔 Kapat":"🔔 Yeni hayal bildirimi kur");bt.type="button";bt.onclick=()=>{nOpen=!nOpen;renderNotif()};b.append(bt);
+ if(!nOpen)return;
+ const ol=el("div");ol.style.cssText="margin-top:10px;font-size:14px;color:var(--muted)";
+ ol.append(el("p",null,"Karşı taraf yeni hayal ekleyince telefonuna bildirim gelsin:"),el("p",null,"1) App Store’dan ücretsiz “ntfy” uygulamasını kur."),el("p",null,"2) Uygulamada + düğmesine bas, aşağıdaki konu adını yapıştırıp Subscribe de ve bildirim iznini ver."));
+ const i=el("input");i.type="text";i.readOnly=true;i.value=topic;
+ const r=el("div","row");r.style.marginTop="8px";
+ const cp=el("button","chip","📋 Kopyala");cp.type="button";cp.onclick=async()=>{try{await navigator.clipboard.writeText(topic);cp.textContent="✓ Kopyalandı"}catch(e){i.select()}};
+ const ok=el("button","chip","Tamam, kurdum");ok.type="button";ok.onclick=()=>{ls.set("ntfyOk","1");renderNotif()};
+ r.append(cp,ok);b.append(ol,i,r)
+}
 /* başlat */
 renderForm();renderTabs();renderHead();renderProg();renderIdeas();renderWish();renderList();a2hs();
 const h=decodeURIComponent(location.hash.slice(1));
@@ -275,10 +299,10 @@ if(code){
  try{items=JSON.parse(ls.get("cache_"+code)||"[]");renderAll()}catch(e){items=[]}
  try{
   const app=initializeApp(cfg);
-  db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+  db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()}),experimentalAutoDetectLongPolling:true});
   const t=setTimeout(()=>status("Bağlantı yavaş, biraz bekle…"),10000);
-  onSnapshot(collection(db,...P("items")),s=>{clearTimeout(t);status("");loaded=true;items=s.docs.map(d=>Object.assign({id:d.id},d.data()));ls.set("cache_"+code,JSON.stringify(items));renderAll()},e=>{clearTimeout(t);loaded=true;status("Liste yüklenemedi ("+((e&&e.code)||"hata")+"). Firestore kurallarını kontrol et.");renderList()});
-  onSnapshot(mref(),s=>{meta=s.exists()?s.data():{};renderHead();renderWish();regName()},()=>{});
+  onSnapshot(collection(db,...P("items")),s=>{clearTimeout(t);status("");loaded=true;if(!first)s.docChanges().forEach(c=>{const x=c.doc.data();if(c.type==="added"&&x.by&&x.by!==me)toast(x.by+" yeni bir hayal ekledi: "+x.title)});first=false;items=s.docs.map(d=>Object.assign({id:d.id},d.data()));ls.set("cache_"+code,JSON.stringify(items));renderAll()},e=>{clearTimeout(t);loaded=true;status("Liste yüklenemedi ("+((e&&e.code)||"hata")+"). Firestore kurallarını kontrol et.");renderList()});
+  onSnapshot(mref(),s=>{meta=s.exists()?s.data():{};renderHead();renderWish();regName();renderNotif()},()=>{});
  }catch(e){status("Firebase başlatılamadı: "+((e&&e.message)||""));loaded=true;renderList()}
 }
 </script>
