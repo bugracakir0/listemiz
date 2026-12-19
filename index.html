@@ -58,16 +58,21 @@ textarea{resize:vertical;min-height:64px}
 .grid.big{grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}.fig{margin:0}.fig figcaption{font-size:12px;color:var(--muted);margin-top:4px}
 .dots{display:flex;gap:6px;margin-top:8px}.dot{width:12px;height:12px;border-radius:50%;background:var(--rose2)}.dot.on{background:var(--rose)}
 .feed>div{padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px;overflow-wrap:anywhere}.feed small,.song small{color:var(--muted)}.song a{color:var(--rose);text-decoration:none;font-weight:600}
+.rain{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}.rain span{position:absolute;top:-40px;opacity:.5;animation:fall linear infinite}@keyframes fall{to{transform:translateY(112vh) rotate(25deg)}}
+.wrap{position:relative;z-index:1}
+html.sulk #toggleForm,html.sulk #rand,html.sulk #shuf,html.sulk #ideas .chip,html.sulk #wish .btn,html.sulk #wish .chip,html.sulk #add{opacity:.4;pointer-events:none}
+html.sulk #toggleForm::after,html.sulk #rand::after{content:" 🔒"}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--rose);color:#fff;padding:12px 16px;border-radius:14px;z-index:30;max-width:90vw;box-shadow:var(--shadow);font-size:14px}
 </style>
 </head>
 <body>
+<div id="rain" class="rain" hidden></div>
 <div class="wrap">
  <div class="top">
   <div><h1>Bizim Listemiz</h1><p class="sub">Birlikte yapacağımız her şey</p><div class="days" id="days"></div><div class="sub" id="pst"></div></div>
   <div class="row" style="flex-wrap:nowrap;gap:6px"><button class="who" id="theme" type="button" title="Tema">🌓</button><button class="who" id="who" type="button"></button></div>
  </div>
- <div id="a2hs"></div><div id="notif"></div>
+ <div id="sbanner"></div><div id="a2hs"></div><div id="notif"></div>
  <div class="card"><div class="prog" id="prog"></div><div id="pick"></div>
   <div class="row" style="margin-top:12px"><button class="btn" id="rand" type="button">🎲 Bugün ne yapalım?</button></div></div>
  <div class="card" id="wish"></div>
@@ -156,8 +161,8 @@ function renderForm(){
 }
 function renderTabs(){
  const t=$("#tabs");t.textContent="";
- [["today","💌 Bugün"],["open","Yapılacaklar"],["done","Yaptıklarımız"],["all","Hepsi"],["vault","📸 Anı Kasası"]].forEach(([k,l])=>{const b=el("button","chip"+(tab===k?" on":""),l);b.type="button";b.onclick=()=>{tab=k;renderTabs();renderList()};t.append(b)});
- const c=$("#cats");c.textContent="";c.hidden=tab==="vault"||tab==="today";
+ [["today","💌 Bugün"],["open","Yapılacaklar"],["done","Yaptıklarımız"],["all","Hepsi"],["vault","📸 Anı Kasası"],["sulk","💔 Kırgınım"]].forEach(([k,l])=>{const b=el("button","chip"+(tab===k?" on":""),l);b.type="button";b.onclick=()=>{tab=k;renderTabs();renderList()};t.append(b)});
+ const c=$("#cats");c.textContent="";c.hidden=tab==="vault"||tab==="today"||tab==="sulk";
  [["all","✨","Tümü"],...CATS].forEach(x=>{const b=el("button","chip"+(cat===x[0]?" on":""),x[1]+" "+x[2]);b.type="button";b.onclick=()=>{cat=x[0];renderTabs();renderList()};c.append(b)});
 }
 function renderIdeas(){
@@ -191,6 +196,7 @@ function renderList(){
  const box=$("#list");
  if(box.contains(document.activeElement)&&document.activeElement.matches("textarea,input"))return;
  box.textContent="";
+ if(tab==="sulk"){renderSulk(box);return}
  if(tab==="today"){renderToday(box);return}
  if(tab==="vault"){renderVault(box);return}
  let a=items.filter(i=>(tab==="all"||(tab==="done")===!!i.done)&&(cat==="all"||i.cat===cat));
@@ -222,6 +228,7 @@ function renderList(){
  });
 }
 function addItem(o){
+ if(sulk()){toast(LOCK);return}
  if(!db){openOv();return}
  if(!me){openOv();return}
  addDoc(collection(db,...P("items")),{title:o.title,cat:o.cat||"diger",note:o.note||"",due:o.due||"",heart:!!o.heart,by:me,done:false,createdAt:Date.now()}).then(()=>notify(me+" yeni bir hayal ekledi: "+o.title)).catch(e=>status(errMsg(e)));
@@ -302,13 +309,13 @@ const dref=()=>doc(db,...P("daily",dayKey()));
 const need=()=>Math.max(2,(meta.names||[]).length);
 const full=k=>Object.keys((daily[k]||{}).checkin||{}).length>=need();
 function streak(){let o=full(dayKey(0))?0:1,n=0;while(o<400&&full(dayKey(o))){n++;o++}return n}
-function mark(){if(!db||!me)return;const d=daily[dayKey()];if(d&&d.checkin&&d.checkin[slug(me)])return;setDoc(dref(),{checkin:{[slug(me)]:{name:me,at:Date.now()}}},{merge:true}).catch(()=>{})}
-function needMe(){if(!db||!me||!code){openOv();return false}return true}
-function sendPoke(t,kind){t=(t||"").trim();if(!t||!needMe())return;addDoc(collection(db,...P("pokes")),{by:me,text:t,at:Date.now(),kind:kind||""}).then(()=>notify(me+": "+t)).catch(e=>status(errMsg(e)));mark()}
+function mark(){if(!db||!me||sulk())return;const d=daily[dayKey()];if(d&&d.checkin&&d.checkin[slug(me)])return;setDoc(dref(),{checkin:{[slug(me)]:{name:me,at:Date.now()}}},{merge:true}).catch(()=>{})}
+function needMe(ok){if(!db||!me||!code){openOv();return false}if(sulk()&&!ok){toast(LOCK);return false}return true}
+function sendPoke(t,kind){t=(t||"").trim();if(!t||!needMe(kind==="gonul"||kind==="baris"))return;addDoc(collection(db,...P("pokes")),{by:me,text:t,at:Date.now(),kind:kind||""}).then(()=>notify(me+": "+t)).catch(e=>status(errMsg(e)));mark()}
 function setStat(emoji,text){if(!needMe())return;saveMeta({status:{[slug(me)]:{name:me,emoji,text,at:Date.now()}}})}
 function addSong(t){t=(t||"").trim();if(!t||!needMe())return;setDoc(dref(),{song:{[slug(me)]:{name:me,text:t,at:Date.now()}}},{merge:true}).then(()=>notify(me+" günün şarkısını ekledi: "+t)).catch(e=>status(errMsg(e)));mark()}
 function renderPst(){const p=$("#pst");p.textContent="";Object.values(meta.status||{}).filter(x=>x&&x.emoji&&x.name!==me).forEach(x=>p.append(el("div",null,x.name+": "+x.emoji+" "+x.text+" · "+hm(x.at))))}
-function refreshToday(){renderPst();if(tab==="today")renderList()}
+function refreshToday(){renderPst();if(tab==="today"||tab==="sulk")renderList()}
 function tcard(t){const c=el("div","card"),l=el("div","lbl",t);l.style.marginTop="0";c.append(l);return c}
 function chips(p,arr,fn){const r=el("div","row");r.style.marginTop="10px";arr.forEach(a=>{const b=el("button","chip",a[0]);b.type="button";b.onclick=e=>{fn(a);burst(e.clientX,e.clientY)};r.append(b)});p.append(r)}
 function inputRow(p,ph,btn,fn){const r=el("div","row");r.style.marginTop="10px";r.style.flexWrap="nowrap";const i=el("input");i.type="text";i.maxLength=140;i.placeholder=ph;const g=el("button","btn",btn);g.type="button";g.style.flex="none";g.onclick=()=>{const v=i.value;i.value="";fn(v)};i.onkeydown=e=>{if(e.key==="Enter")g.click()};r.append(i,g);p.append(r)}
@@ -333,8 +340,43 @@ function snapCard(box){
  if(snaps.length){const g=el("div","grid big");snaps.forEach(x=>{const w=el("figure","fig"),im=el("img");im.alt=x.by;loadPhoto(x.photoId,im);im.onclick=()=>zoom(x.photoId);w.append(im,el("figcaption",null,x.by+" · "+when(x.at)));g.append(w)});c.append(g)}
  box.append(c)
 }
+const LOCK="🔒 Kırgınlık modu açık. Önce barışalım 💗";
+const sulk=()=>meta.sulk&&meta.sulk.on?meta.sulk:null;
+const GONUL=["Özür dilerim 🥺","Seni çok seviyorum, barışalım 💗","Konuşabilir miyiz? 🫂","Sana gül yolladım 🌹","Çikolata ısmarlıyorum 🍫","Haklısın, bunu düşüneceğim 💭","Sarılmak istiyorum 🤗","Seni üzmek istemedim 💔"];
+let prevSulk=false,rainOn=false;
+function applySulk(){
+ const s=sulk();document.documentElement.classList.toggle("sulk",!!s);
+ const rn=$("#rain");
+ if(s&&!rainOn){rn.textContent="";for(let i=0;i<16;i++){const x=el("span",null,"💔");x.style.cssText="left:"+Math.random()*96+"%;font-size:"+(16+Math.random()*22)+"px;animation-duration:"+(7+Math.random()*8)+"s;animation-delay:-"+Math.random()*12+"s";rn.append(x)}rainOn=true}
+ if(!s)rainOn=false;rn.hidden=!s;
+ const b=$("#sbanner");b.textContent="";b.className="";
+ if(s){b.className="card";b.style.borderColor="var(--rose)";b.append(el("b",null,s.by===me?"💔 Kırgınlık modu açık":"💔 "+s.by+" sana kırgın"));const g=el("button","chip",s.by===me?"Barışmak için":"Gönlünü al");g.type="button";g.style.marginLeft="10px";g.onclick=()=>{tab="sulk";renderTabs();renderList()};b.append(g)}
+ if(s&&!prevSulk&&s.by!==me)toast("💔 "+s.by+" sana kırgın. Gönlünü almak ister misin?");
+ prevSulk=!!s;
+}
+function renderSulk(box){
+ if(!me||!code){box.append(el("div","empty","Önce adını ve çift kodunu girelim 💗"));return}
+ const s=sulk();
+ if(!s){
+  const c=tcard("💔 Kırgınım");
+  c.append(el("div","sub","Bazen kırılırız, olur. Buradan “şu an sana kırgınım” diyebilirsin. Açılınca arka planda kırık kalpler akar, durum, dürtme, fotoğraf, şarkı ve yeni hayal ekleme kilitlenir. Karşı taraf gönlünü almaya çalışır, sen hazır olunca “Barıştık” dersin."));
+  const i=el("input");i.type="text";i.maxLength=140;i.placeholder="İstersen nedenini kısaca yaz (isteğe bağlı)";i.style.marginTop="10px";c.append(i);
+  const b=el("button","btn","💔 Şu an sana kırgınım");b.type="button";b.style.marginTop="12px";let armed=0;
+  b.onclick=()=>{if(!needMe(true))return;if(!armed){armed=1;b.textContent="Emin misin? Çoğu özellik kilitlenecek. Tekrar dokun";setTimeout(()=>{armed=0;b.textContent="💔 Şu an sana kırgınım"},4000);return}
+   saveMeta({sulk:{on:true,by:me,at:Date.now(),note:i.value.trim()}});notify(me+" şu an sana kırgın 💔 Gönlünü almak ister misin?")};
+  c.append(b);box.append(c);return}
+ const mine=s.by===me,c=tcard(mine?"💔 Şu an kırgınsın":"💔 "+s.by+" sana kırgın");
+ if(s.note)c.append(el("div","pick","“"+s.note+"”"));
+ c.append(el("div","sub",mine?"Hazır olunca barışabilirsin. O zamana kadar çoğu özellik kilitli.":"Çoğu özellik kilitli. Önce gönlünü alalım 💗"));
+ box.append(c);
+ if(!mine){const g=tcard("🌹 Gönül al");chips(g,GONUL.map(x=>[x]),a=>sendPoke(a[0],"gonul"));inputRow(g,"Kendi sözlerinle yaz…","Gönder",t=>sendPoke(t,"gonul"));box.append(g)}
+ const m=pokes.filter(x=>x.kind==="gonul"&&x.at>=s.at);
+ if(m.length){const f=tcard("💌 Gönül alma mesajları"),fd=el("div","feed");m.forEach(x=>{const d=el("div",null,x.by+": "+x.text+" ");d.append(el("small",null,"· "+when(x.at)));fd.append(d)});f.append(fd);box.append(f)}
+ if(mine){const b=el("button","btn","💗 Barıştık");b.type="button";b.style.marginTop="14px";b.onclick=e=>{saveMeta({sulk:{on:false,by:me,at:Date.now(),note:""}});sendPoke("Barıştık 💗","baris");burst(e.clientX,e.clientY)};box.append(b)}
+}
 function renderToday(box){
  if(!me||!code){box.append(el("div","empty","Önce adını ve çift kodunu girelim 💗"));return}
+ if(sulk()){const k=tcard("🔒 Kilitli");k.append(el("div","sub","Kırgınlık modu açıkken durum, dürtme, fotoğraf, şarkı ve seri kilitli. Barışınca hepsi açılır. “💔 Kırgınım” sekmesine bak."));box.append(k);return}
  snapBanner(box);
  let c=tcard("🔥 Günlük seri");const n=streak(),ck=(daily[dayKey()]||{}).checkin||{};
  c.append(el("b",null,n+" gün üst üste"));
@@ -375,7 +417,7 @@ if(code){
   db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()}),experimentalAutoDetectLongPolling:true});
   const t=setTimeout(()=>status("Bağlantı yavaş, biraz bekle…"),10000);
   onSnapshot(collection(db,...P("items")),s=>{clearTimeout(t);status("");loaded=true;if(!first)s.docChanges().forEach(c=>{const x=c.doc.data();if(c.type==="added"&&x.by&&x.by!==me)toast(x.by+" yeni bir hayal ekledi: "+x.title)});first=false;items=s.docs.map(d=>Object.assign({id:d.id},d.data()));ls.set("cache_"+code,JSON.stringify(items));renderAll()},e=>{clearTimeout(t);loaded=true;status("Liste yüklenemedi ("+((e&&e.code)||"hata")+"). Firestore kurallarını kontrol et.");renderList()});
-  onSnapshot(mref(),s=>{meta=s.exists()?s.data():{};renderHead();renderWish();regName();renderNotif();refreshToday()},()=>{});
+  onSnapshot(mref(),s=>{meta=s.exists()?s.data():{};renderHead();renderWish();regName();renderNotif();refreshToday();applySulk()},()=>{});
   onSnapshot(query(collection(db,...P("pokes")),orderBy("at","desc"),limit(30)),s=>{if(!firstP)s.docChanges().forEach(c=>{const x=c.doc.data();if(c.type==="added"&&x.by!==me)toast(x.by+": "+x.text)});firstP=false;pokes=s.docs.map(d=>d.data());refreshToday()},()=>{});
   onSnapshot(collection(db,...P("daily")),s=>{daily={};s.docs.forEach(d=>{daily[d.id]=d.data()});refreshToday()},()=>{});
   onSnapshot(query(collection(db,...P("snaps")),orderBy("at","desc"),limit(12)),s=>{if(!firstS)s.docChanges().forEach(c=>{const x=c.doc.data();if(c.type==="added"&&x.by!==me)toast(x.by+" bir fotoğraf gönderdi 📸")});firstS=false;snaps=s.docs.map(d=>d.data());refreshToday()},()=>{});
