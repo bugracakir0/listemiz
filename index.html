@@ -283,10 +283,11 @@ let first=true,_b,nOpen=false;
 const slug=n=>(n||"").toLowerCase().replace(/ı/g,"i").replace(/ğ/g,"g").replace(/ü/g,"u").replace(/ş/g,"s").replace(/ö/g,"o").replace(/ç/g,"c").replace(/[^a-z0-9]/g,"")||"x";
 const base=async()=>_b||(_b=[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("listemiz|"+code)))].slice(0,8).map(x=>x.toString(16).padStart(2,"0")).join(""));
 function toast(t){const d=el("div","toast","💗 "+t);document.body.append(d);setTimeout(()=>d.remove(),6000)}
-async function notify(text){try{const b=await base();(meta.names||[]).filter(n=>n!==me).forEach(n=>fetch("https://ntfy.sh/",{method:"POST",body:JSON.stringify({topic:"listemiz-"+b+"-"+slug(n),title:"Bizim Listemiz",message:text,tags:["heart"]})}).catch(()=>{}))}catch(e){}}
+async function pub(topic,text){const r=await fetch("https://ntfy.sh/"+topic,{method:"POST",body:text,headers:{"Title":"Bizim Listemiz","Tags":"heart"}});if(!r.ok)throw new Error("HTTP "+r.status);return r}
+async function notify(text){try{const b=await base(),to=(meta.names||[]).filter(n=>n!==me);if(!to.length){status("Bildirim gidecek kişi yok: karşı taraf sayfayı açıp adını yazmalı.");setTimeout(()=>status(""),8000);return}await Promise.all(to.map(n=>pub("listemiz-"+b+"-"+slug(n),text)))}catch(e){status("Bildirim gönderilemedi: "+((e&&e.message)||""));setTimeout(()=>status(""),8000)}}
 async function renderNotif(){
  const b=$("#notif");b.textContent="";b.className="";
- if(!me||!code||ls.get("ntfyOk"))return;
+ if(!me||!code)return;
  b.className="card";
  const topic="listemiz-"+await base()+"-"+slug(me);
  const bt=el("button","chip",nOpen?"🔔 Kapat":"🔔 Yeni hayal bildirimi kur");bt.type="button";bt.onclick=()=>{nOpen=!nOpen;renderNotif()};b.append(bt);
@@ -296,8 +297,12 @@ async function renderNotif(){
  const i=el("input");i.type="text";i.readOnly=true;i.value=topic;
  const r=el("div","row");r.style.marginTop="8px";
  const cp=el("button","chip","📋 Kopyala");cp.type="button";cp.onclick=async()=>{try{await navigator.clipboard.writeText(topic);cp.textContent="✓ Kopyalandı"}catch(e){i.select()}};
- const ok=el("button","chip","Tamam, kurdum");ok.type="button";ok.onclick=()=>{ls.set("ntfyOk","1");renderNotif()};
- r.append(cp,ok);b.append(ol,i,r)
+ const ok=el("button","chip","Kapat");ok.type="button";ok.onclick=()=>{nOpen=false;renderNotif()};
+ const others=(meta.names||[]).filter(n=>n!==me);
+ ol.append(el("p",null,"Bildirim gidecek kişiler: "+(others.length?others.join(", "):"henüz yok, karşı taraf sayfayı açıp adını yazmalı")));
+ const ts=el("button","chip","📨 Kendime test gönder");ts.type="button";ts.onclick=async()=>{try{await pub(topic,"Test bildirimi 💗");status("✓ Test gönderildi, telefona 1-2 saniyede düşmeli.")}catch(e){status("Test gönderilemedi: "+((e&&e.message)||""))}setTimeout(()=>status(""),9000)};
+ const lk=el("a","chip","🌐 Tarayıcıda aç");lk.href="https://ntfy.sh/"+topic;lk.target="_blank";lk.rel="noopener";lk.style.textDecoration="none";
+ r.append(cp,ts,lk,ok);b.append(ol,i,r)
 }
 let pokes=[],daily={},firstP=true,snaps=[],firstS=true;
 const POKE=["Seni düşünüyorum 💗","Günaydın ☀️","İyi geceler 🌙","Özledim 🥺","Sarıl bana 🤗","Aç mısın? 🍕","Dersin bitti mi?","Çok seviyorum ❤️"];

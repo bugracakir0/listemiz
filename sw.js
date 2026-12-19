@@ -1,4 +1,4 @@
-const V = "listemiz-v1";
+const V = "listemiz-v2";
 const CORE = ["./", "index.html", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -12,6 +12,11 @@ self.addEventListener("fetch", e => {
   const h = new URL(r.url).hostname;
   const ok = h === location.hostname || h === "www.gstatic.com" || h === "fonts.googleapis.com" || h === "fonts.gstatic.com";
   if (!ok) return;
+  if (r.mode === "navigate") {
+    e.respondWith(fetch(r).then(res => { const c = res.clone(); caches.open(V).then(x => x.put(r, c)); return res; })
+      .catch(() => caches.open(V).then(c => c.match(r, { ignoreSearch: true })).then(h => h || caches.match("index.html"))));
+    return;
+  }
   e.respondWith(caches.open(V).then(async c => {
     const hit = await c.match(r, { ignoreSearch: true });
     const net = fetch(r).then(res => { if (res.ok || res.type === "opaque") c.put(r, res.clone()); return res; }).catch(() => null);
