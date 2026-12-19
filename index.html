@@ -56,13 +56,15 @@ textarea{resize:vertical;min-height:64px}
 .ov .card{width:100%;max-width:380px;margin:0;max-height:88vh;overflow:auto}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}.grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--rose2)}
 .grid.big{grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}.fig{margin:0}.fig figcaption{font-size:12px;color:var(--muted);margin-top:4px}
+.dots{display:flex;gap:6px;margin-top:8px}.dot{width:12px;height:12px;border-radius:50%;background:var(--rose2)}.dot.on{background:var(--rose)}
+.feed>div{padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px;overflow-wrap:anywhere}.feed small,.song small{color:var(--muted)}.song a{color:var(--rose);text-decoration:none;font-weight:600}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--rose);color:#fff;padding:12px 16px;border-radius:14px;z-index:30;max-width:90vw;box-shadow:var(--shadow);font-size:14px}
 </style>
 </head>
 <body>
 <div class="wrap">
  <div class="top">
-  <div><h1>Bizim Listemiz</h1><p class="sub">Birlikte yapacağımız her şey</p><div class="days" id="days"></div></div>
+  <div><h1>Bizim Listemiz</h1><p class="sub">Birlikte yapacağımız her şey</p><div class="days" id="days"></div><div class="sub" id="pst"></div></div>
   <div class="row" style="flex-wrap:nowrap;gap:6px"><button class="who" id="theme" type="button" title="Tema">🌓</button><button class="who" id="who" type="button"></button></div>
  </div>
  <div id="a2hs"></div><div id="notif"></div>
@@ -92,7 +94,7 @@ textarea{resize:vertical;min-height:64px}
  <div class="row" style="margin-top:12px"><button class="chip" id="nmX" type="button" hidden>Kapat</button></div></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,addDoc,setDoc,updateDoc,deleteDoc,getDoc,arrayUnion} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,addDoc,setDoc,updateDoc,deleteDoc,getDoc,arrayUnion,query,orderBy,limit} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyDfJYlyJiAGLBjxSuAsQxf5tvGxJqhsNqk",authDomain:"our-list-b3492.firebaseapp.com",projectId:"our-list-b3492",storageBucket:"our-list-b3492.firebasestorage.app",messagingSenderId:"697061871747",appId:"1:697061871747:web:8f732660ccf14a64de8bb6"};
 const CATS=[["seyahat","✈️","Seyahat"],["yemek","🍝","Yemek"],["macera","🎢","Macera"],["eglence","🎬","Eğlence"],["surpriz","🎁","Sürpriz"],["ev","🏡","Ev & Rutin"],["hayat","🌱","Hayat"],["diger","✨","Diğer"]];
 const IDEAS=[["Yılbaşını birlikte karşılamak","surpriz"],["Kamp yapıp yıldızları izlemek","macera"],["Birlikte yemek yapmak","yemek"],["Deniz kenarında gün batımı izlemek","seyahat"],["Sinema gecesi yapmak","eglence"],["Piknik yapmak","yemek"],["Birbirimize mektup yazmak","surpriz"],["Bir konsere gitmek","eglence"],["Fotoğraflarımızdan albüm yapmak","hayat"],["Ortak çalma listesi hazırlamak","eglence"],["İlk buluştuğumuz yere geri dönmek","hayat"],["Kapadokya’da balon izlemek","seyahat"],["Birlikte yeni bir şey öğrenmek","hayat"],["Gece yarısı yürüyüşü","macera"],["Birbirimize sürpriz doğum günü","surpriz"],["Bisiklet turu yapmak","macera"]];
@@ -100,7 +102,7 @@ const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const ls={get(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 const OKCODE=/^[A-Za-z0-9_-]{8,40}$/;
-let db=null,code="",items=[],meta={},me=ls.get("who"),tab="open",cat="all",fcat="seyahat",fheart=false,open=new Set(),loaded=false,ideaSeed=0,th=ls.get("theme")||"auto";
+let db=null,code="",items=[],meta={},me=ls.get("who"),tab="today",cat="all",fcat="seyahat",fheart=false,open=new Set(),loaded=false,ideaSeed=0,th=ls.get("theme")||"auto";
 const PH=new Map();
 const catOf=id=>CATS.find(c=>c[0]===id)||CATS[7];
 const fmt=d=>{try{return new Date(d).toLocaleDateString("tr-TR",{day:"numeric",month:"long",year:"numeric"})}catch(e){return d}};
@@ -154,8 +156,8 @@ function renderForm(){
 }
 function renderTabs(){
  const t=$("#tabs");t.textContent="";
- [["open","Yapılacaklar"],["done","Yaptıklarımız"],["all","Hepsi"],["vault","📸 Anı Kasası"]].forEach(([k,l])=>{const b=el("button","chip"+(tab===k?" on":""),l);b.type="button";b.onclick=()=>{tab=k;renderTabs();renderList()};t.append(b)});
- const c=$("#cats");c.textContent="";
+ [["today","💌 Bugün"],["open","Yapılacaklar"],["done","Yaptıklarımız"],["all","Hepsi"],["vault","📸 Anı Kasası"]].forEach(([k,l])=>{const b=el("button","chip"+(tab===k?" on":""),l);b.type="button";b.onclick=()=>{tab=k;renderTabs();renderList()};t.append(b)});
+ const c=$("#cats");c.textContent="";c.hidden=tab==="vault"||tab==="today";
  [["all","✨","Tümü"],...CATS].forEach(x=>{const b=el("button","chip"+(cat===x[0]?" on":""),x[1]+" "+x[2]);b.type="button";b.onclick=()=>{cat=x[0];renderTabs();renderList()};c.append(b)});
 }
 function renderIdeas(){
@@ -189,6 +191,7 @@ function renderList(){
  const box=$("#list");
  if(box.contains(document.activeElement)&&document.activeElement.matches("textarea,input"))return;
  box.textContent="";
+ if(tab==="today"){renderToday(box);return}
  if(tab==="vault"){renderVault(box);return}
  let a=items.filter(i=>(tab==="all"||(tab==="done")===!!i.done)&&(cat==="all"||i.cat===cat));
  a.sort((x,y)=>(!!x.done-!!y.done)||(x.done?(y.doneAt||0)-(x.doneAt||0):((!!y.heart-!!x.heart)||(x.createdAt||0)-(y.createdAt||0))));
@@ -288,6 +291,54 @@ async function renderNotif(){
  const ok=el("button","chip","Tamam, kurdum");ok.type="button";ok.onclick=()=>{ls.set("ntfyOk","1");renderNotif()};
  r.append(cp,ok);b.append(ol,i,r)
 }
+let pokes=[],daily={},firstP=true;
+const POKE=["Seni düşünüyorum 💗","Günaydın ☀️","İyi geceler 🌙","Özledim 🥺","Sarıl bana 🤗","Aç mısın? 🍕","Dersin bitti mi?","Çok seviyorum ❤️"];
+const STAT=[["📚 Derste","📚","Derste"],["🚌 Yoldayım","🚌","Yoldayım"],["💪 Spordayım","💪","Spordayım"],["🍽️ Yemekteyim","🍽️","Yemekteyim"],["💻 Çalışıyorum","💻","Çalışıyorum"],["☕ Moladayım","☕","Moladayım"],["🏠 Evdeyim","🏠","Evdeyim"],["😴 Uyuyorum","😴","Uyuyorum"],["💬 Müsaitim","💬","Müsaitim"],["📱 TikTok’tayım","📱","TikTok’tayım"],["🧹 Temizlik yapıyorum","🧹","Temizlik yapıyorum"],["🤍 Seninleyim","🤍","Seninleyim"],["💭 Seni düşünüyorum","💭","Seni düşünüyorum"],["✖ Temizle","",""]];
+const pad=n=>String(n).padStart(2,"0");
+const dayKey=(o=0)=>{const d=new Date();d.setDate(d.getDate()-o);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())};
+const hm=t=>{try{return new Date(t).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})}catch(e){return ""}};
+const when=t=>new Date(t).toDateString()===new Date().toDateString()?hm(t):new Date(t).toLocaleDateString("tr-TR",{day:"numeric",month:"short"})+" "+hm(t);
+const dref=()=>doc(db,...P("daily",dayKey()));
+const need=()=>Math.max(2,(meta.names||[]).length);
+const full=k=>Object.keys((daily[k]||{}).checkin||{}).length>=need();
+function streak(){let o=full(dayKey(0))?0:1,n=0;while(o<400&&full(dayKey(o))){n++;o++}return n}
+function mark(){if(!db||!me)return;const d=daily[dayKey()];if(d&&d.checkin&&d.checkin[slug(me)])return;setDoc(dref(),{checkin:{[slug(me)]:{name:me,at:Date.now()}}},{merge:true}).catch(()=>{})}
+function needMe(){if(!db||!me||!code){openOv();return false}return true}
+function sendPoke(t){t=(t||"").trim();if(!t||!needMe())return;addDoc(collection(db,...P("pokes")),{by:me,text:t,at:Date.now()}).then(()=>notify(me+": "+t)).catch(e=>status(errMsg(e)));mark()}
+function setStat(emoji,text){if(!needMe())return;saveMeta({status:{[slug(me)]:{name:me,emoji,text,at:Date.now()}}})}
+function addSong(t){t=(t||"").trim();if(!t||!needMe())return;setDoc(dref(),{song:{[slug(me)]:{name:me,text:t,at:Date.now()}}},{merge:true}).then(()=>notify(me+" günün şarkısını ekledi: "+t)).catch(e=>status(errMsg(e)));mark()}
+function renderPst(){const p=$("#pst");p.textContent="";Object.values(meta.status||{}).filter(x=>x&&x.emoji&&x.name!==me).forEach(x=>p.append(el("div",null,x.name+": "+x.emoji+" "+x.text+" · "+hm(x.at))))}
+function refreshToday(){renderPst();if(tab==="today")renderList()}
+function tcard(t){const c=el("div","card"),l=el("div","lbl",t);l.style.marginTop="0";c.append(l);return c}
+function chips(p,arr,fn){const r=el("div","row");r.style.marginTop="10px";arr.forEach(a=>{const b=el("button","chip",a[0]);b.type="button";b.onclick=e=>{fn(a);burst(e.clientX,e.clientY)};r.append(b)});p.append(r)}
+function inputRow(p,ph,btn,fn){const r=el("div","row");r.style.marginTop="10px";r.style.flexWrap="nowrap";const i=el("input");i.type="text";i.maxLength=140;i.placeholder=ph;const g=el("button","btn",btn);g.type="button";g.style.flex="none";g.onclick=()=>{const v=i.value;i.value="";fn(v)};i.onkeydown=e=>{if(e.key==="Enter")g.click()};r.append(i,g);p.append(r)}
+function songLine(x,k){const d=el("div","song");d.style.cssText="padding:6px 0;font-size:14px;overflow-wrap:anywhere";d.append(el("span",null,"🎵 "+x.text+" "),el("small",null,"· "+x.name+(k?" · "+k.slice(5).split("-").reverse().join("."):"")+" "));const a=el("a",null,"▶");a.href="https://www.youtube.com/results?search_query="+encodeURIComponent(x.text);a.target="_blank";a.rel="noopener";d.append(a);return d}
+function renderToday(box){
+ if(!me||!code){box.append(el("div","empty","Önce adını ve çift kodunu girelim 💗"));return}
+ let c=tcard("🔥 Günlük seri");const n=streak(),ck=(daily[dayKey()]||{}).checkin||{};
+ c.append(el("b",null,n+" gün üst üste"));
+ const names=[...new Set([me,...(meta.names||[])].filter(Boolean))];
+ c.append(el("div","sub","Bugün: "+names.map(x=>x+(ck[slug(x)]?" ✓":" –")).join(" · ")));
+ const dots=el("div","dots");for(let o=6;o>=0;o--)dots.append(el("span","dot"+(full(dayKey(o))?" on":"")));c.append(dots);
+ if(!ck[slug(me)]){const b=el("button","btn","💞 Bugün birbirimize değdik");b.type="button";b.style.marginTop="12px";b.onclick=e=>{mark();burst(e.clientX,e.clientY)};c.append(b)}
+ c.append(el("div","sub","İkiniz de bir gün içinde dürtme, şarkı ya da bu düğmeyle işaret bırakırsanız o gün sayılır."));
+ box.append(c);
+ c=tcard("📍 Şimdi ne yapıyorum");
+ Object.values(meta.status||{}).filter(x=>x&&x.name).forEach(x=>c.append(el("div","sub",x.name+": "+(x.emoji?x.emoji+" "+x.text+" · "+hm(x.at):"—"))));
+ chips(c,STAT,a=>setStat(a[1],a[2]));
+ inputRow(c,"Başka bir şey mi yapıyorsun? Yaz…","Ekle",t=>{t=t.trim();if(t)setStat("✨",t)});box.append(c);
+ c=tcard("💌 Dürt / anlık not");
+ chips(c,POKE.map(x=>[x]),a=>sendPoke(a[0]));
+ inputRow(c,"Bir şey yaz…","Gönder",sendPoke);
+ const f=el("div","feed");f.style.marginTop="8px";
+ pokes.slice(0,10).forEach(x=>{const d=el("div",null,x.by+": "+x.text+" ");d.append(el("small",null,"· "+when(x.at)));f.append(d)});c.append(f);box.append(c);
+ c=tcard("🎵 Günün şarkısı");
+ Object.values((daily[dayKey()]||{}).song||{}).forEach(x=>c.append(songLine(x)));
+ inputRow(c,"Şarkı - sanatçı","Ekle",addSong);
+ const all=[];Object.keys(daily).sort().reverse().filter(k=>k!==dayKey()).forEach(k=>Object.values(daily[k].song||{}).forEach(x=>all.push({k,x})));
+ if(all.length){const l=el("div","lbl","Ortak çalma listemiz");c.append(l);all.slice(0,20).forEach(a=>c.append(songLine(a.x,a.k)))}
+ box.append(c);
+}
 /* başlat */
 renderForm();renderTabs();renderHead();renderProg();renderIdeas();renderWish();renderList();a2hs();
 const h=decodeURIComponent(location.hash.slice(1));
@@ -302,7 +353,9 @@ if(code){
   db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()}),experimentalAutoDetectLongPolling:true});
   const t=setTimeout(()=>status("Bağlantı yavaş, biraz bekle…"),10000);
   onSnapshot(collection(db,...P("items")),s=>{clearTimeout(t);status("");loaded=true;if(!first)s.docChanges().forEach(c=>{const x=c.doc.data();if(c.type==="added"&&x.by&&x.by!==me)toast(x.by+" yeni bir hayal ekledi: "+x.title)});first=false;items=s.docs.map(d=>Object.assign({id:d.id},d.data()));ls.set("cache_"+code,JSON.stringify(items));renderAll()},e=>{clearTimeout(t);loaded=true;status("Liste yüklenemedi ("+((e&&e.code)||"hata")+"). Firestore kurallarını kontrol et.");renderList()});
-  onSnapshot(mref(),s=>{meta=s.exists()?s.data():{};renderHead();renderWish();regName();renderNotif()},()=>{});
+  onSnapshot(mref(),s=>{meta=s.exists()?s.data():{};renderHead();renderWish();regName();renderNotif();refreshToday()},()=>{});
+  onSnapshot(query(collection(db,...P("pokes")),orderBy("at","desc"),limit(30)),s=>{if(!firstP)s.docChanges().forEach(c=>{const x=c.doc.data();if(c.type==="added"&&x.by!==me)toast(x.by+": "+x.text)});firstP=false;pokes=s.docs.map(d=>d.data());refreshToday()},()=>{});
+  onSnapshot(collection(db,...P("daily")),s=>{daily={};s.docs.forEach(d=>{daily[d.id]=d.data()});refreshToday()},()=>{});
  }catch(e){status("Firebase başlatılamadı: "+((e&&e.message)||""));loaded=true;renderList()}
 }
 </script>
